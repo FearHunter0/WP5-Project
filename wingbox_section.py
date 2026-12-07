@@ -128,13 +128,48 @@ def build_elements(y, design, hf_c, hr_c):
 
 
 def section_properties(y, design, hf_c, hr_c):
-    """Centroid and second moment of area Ixx of the cross-section at station y."""
+    """Centroid and second moments of area at station y."""
+
     dims, el = build_elements(y, design, hf_c, hr_c)
     A, x, z, ixx_own = el.T
-    xbar, zbar = (A * x).sum() / A.sum(), (A * z).sum() / A.sum()
-    ixx = ixx_own.sum() + (A * (z - zbar) ** 2).sum()
-    return dict(dims, xbar=xbar, zbar=zbar, Ixx=ixx,
-                xbar_le_c=(X_FS * dims["c"] + xbar) / dims["c"])
+
+    w = dims["w"]
+    hf = dims["hf"]
+    hr = dims["hr"]
+
+    # Centroid
+    xbar = (A * x).sum() / A.sum()
+    zbar = (A * z).sum() / A.sum()
+
+    # Ixx
+    ixx = ixx_own.sum() + (A * (z - zbar)**2).sum()
+
+    # Izz
+    izz_own = np.zeros(len(A))
+
+    izz_own[0] = A[0] * w**2 / 12
+    izz_own[1] = A[1] * w**2 / 12
+
+    izz = izz_own.sum() + (A * (x - xbar)**2).sum()
+
+    # Ixz
+    ixz_own = np.zeros(len(A))
+
+    ixz_own[1] = A[1] * w * (hf - hr) / 12
+
+    ixz = ixz_own.sum() + (
+        A * (x - xbar) * (z - zbar)
+    ).sum()
+
+    return dict(
+        dims,
+        xbar=xbar,
+        zbar=zbar,
+        Ixx=ixx,
+        Izz=izz,
+        Ixz=ixz,
+        xbar_le_c=(X_FS * dims["c"] + xbar) / dims["c"]
+    )
 
 
 def make_section_functions(design, hf_c, hr_c):
