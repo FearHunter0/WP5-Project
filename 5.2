@@ -1,4 +1,6 @@
 import numpy as np
+import matplotlib.pyplot as plt
+
 import bendingMoment as bM
 import shearForce as sf
 import wingbox_section as wb
@@ -10,7 +12,7 @@ E = 73e9
 L = sf.HALF_SPAN_M
 span = sf.SPAN_M
 
-OPTION = 1
+HF_C, HR_C = wb.spar_height_ratios()
 
 
 # OPTION 1: LIGHTWEIGHT ===============================
@@ -70,7 +72,7 @@ OPTION_3 = wb.make_design(
 )
 
 
-# DESIGN SELECTION ====================================
+# DESIGN OPTIONS ======================================
 
 DESIGNS = {
     1: OPTION_1,
@@ -78,37 +80,33 @@ DESIGNS = {
     3: OPTION_3,
 }
 
-WINGBOX_DESIGN = DESIGNS[OPTION]
-
-HF_C, HR_C = wb.spar_height_ratios()
-
 
 # SECOND MOMENTS OF AREA ==============================
 
-def Ixx(y):
+def Ixx(y, design):
     return wb.section_properties(
-        y, WINGBOX_DESIGN, HF_C, HR_C
+        y, design, HF_C, HR_C
     )["Ixx"]
 
 
-def Izz(y):
+def Izz(y, design):
     return wb.section_properties(
-        y, WINGBOX_DESIGN, HF_C, HR_C
+        y, design, HF_C, HR_C
     )["Izz"]
 
 
-def Ixz(y):
+def Ixz(y, design):
     return wb.section_properties(
-        y, WINGBOX_DESIGN, HF_C, HR_C
+        y, design, HF_C, HR_C
     )["Ixz"]
 
 
 # GENERAL BENDING STRESS ==============================
 
-def bending_stress(y, x, z, Mx):
+def bending_stress(y, x, z, Mx, design):
 
     p = wb.section_properties(
-        y, WINGBOX_DESIGN, HF_C, HR_C
+        y, design, HF_C, HR_C
     )
 
     # Coordinates relative to the centroid
@@ -118,23 +116,23 @@ def bending_stress(y, x, z, Mx):
 
     # Second moments of area
 
-    Ixx = p["Ixx"]
-    Izz = p["Izz"]
-    Ixz = p["Ixz"]
+    ixx = p["Ixx"]
+    izz = p["Izz"]
+    ixz = p["Ixz"]
 
     # General bending equation, assuming Mz = 0
 
-    sigma = Mx * (Izz*z - Ixz*x) / (Ixx*Izz - Ixz**2)
+    sigma = Mx * (izz*z - ixz*x) / (ixx*izz - ixz**2)
 
     return sigma
 
 
 # CRITICAL POSITIONS ==================================
 
-def critical_positions(y):
+def critical_positions(y, design):
 
     dims, el = wb.build_elements(
-        y, WINGBOX_DESIGN, HF_C, HR_C
+        y, design, HF_C, HR_C
     )
 
     w = dims["w"]
@@ -170,11 +168,11 @@ def critical_positions(y):
 
     n_walls = 4
 
-    if wb.has_middle_spar(WINGBOX_DESIGN):
+    if wb.has_middle_spar(design):
 
         n_walls = 5
 
-        if WINGBOX_DESIGN["t_ms"](y) > 0:
+        if design["t_ms"](y) > 0:
 
             xm = el[4, 1]
             hm = -2 * el[4, 2]
@@ -186,8 +184,8 @@ def critical_positions(y):
 
     # Number of stringers
 
-    n_top = int(WINGBOX_DESIGN["n_top"](y))
-    n_bot = int(WINGBOX_DESIGN["n_bot"](y))
+    n_top = int(round(float(design["n_top"](y))))
+    n_bot = int(round(float(design["n_bot"](y))))
 
     # Extract stringer coordinates
 
@@ -206,81 +204,102 @@ def critical_positions(y):
 
 # STRESSES AT EACH CROSS-SECTION ======================
 
-def section_stresses(y, Mx):
+def section_stresses(y, Mx, design):
 
-    positions = critical_positions(y)
+    positions = critical_positions(y, design)
 
     stresses = {}
 
     for name, points in positions.items():
 
         stresses[name] = np.array([
-            bending_stress(y, x, z, Mx)
+            bending_stress(y, x, z, Mx, design)
             for x, z in points
         ])
 
     return stresses
 
 
-# BENDING MOMENTS AND SPANWISE STRESSES ================
+# BENDING MOMENTS =====================================
 
 loads = bM.bending_results(sf.CASES)
 
-results = []
 
-for load in loads:
+# SPANWISE STRESS CALCULATIONS ========================
 
-    case = load["case"]
-    y = load["y"]
-    Mx = load["moment"]
+def calculate_results(design):
 
-    # Spanwise second moments of area
+    results = []
 
-    Ixx_values = np.array([
-        Ixx(station) for station in y
-    ])
+    for load in loads:
 
-    Izz_values = np.array([
-        Izz(station) for station in y
-    ])
+        case = load["case"]
 
-    Ixz_values = np.array([
-        Ixz(station) for station in y
-    ])
+        # Original bending moment distribution
 
-    # Stresses at every spanwise station
+        y_original = np.asarray(load["y"])
+        Mx_original = np.asarray(load["moment"])
 
-    stress_values = [
-        section_stresses(station, moment)
-        for station, moment in zip(y, Mx)
-    ]
+        # Include structural discontinuities
 
-    # Store results for each load case
+        bp = np.array(
+            wb.spanwise_breakpoints(design)
+        )
 
-    results.append({
-        "case": case,
-        "y": y,
-        "Mx": Mx,
-        "Ixx": Ixx_values,
-        "Izz": Izz_values,
-        "Ixz": Ixz_values,
-        "stresses": stress_values
-    })
+        y = np.union1d(
+            y_original,
+            np.concatenate([bp, bp - 1e-6])
+        )
 
+        # Interpolate bending moment at new stations
+
+        Mx = np.interp(y, y_original, Mx_original)
+
+        # Spanwise second moments of area
+
+        Ixx_values = np.array([
+            Ixx(station, design) for station in y
+        ])
+
+        Izz_values = np.array([
+            Izz(station, design) for station in y
+        ])
+
+        Ixz_values = np.array([
+            Ixz(station, design) for station in y
+        ])
+
+        # Stresses at every spanwise station
+
+        stress_values = [
+            section_stresses(station, moment, design)
+            for station, moment in zip(y, Mx)
+        ]
+
+        # Store results
+
+        results.append({
+            "design": design,
+            "case": case,
+            "y": y,
+            "Mx": Mx,
+            "Ixx": Ixx_values,
+            "Izz": Izz_values,
+            "Ixz": Ixz_values,
+            "stresses": stress_values
+        })
+
+    return results
 
 
 # STRESS DISTRIBUTION PLOTS ===========================
-
-import matplotlib.pyplot as plt
-
 
 def plot_stresses(result):
 
     y = result["y"]
     stresses = result["stresses"]
     case = result["case"]
-
-    fig, axes = plt.subplots(2, 2, figsize=(15, 10))
+    design = result["design"]
 
     groups = [
         ["Top skin", "Bottom skin"],
@@ -298,18 +317,21 @@ def plot_stresses(result):
 
     breakpoints = [
         0,
-        *wb.spanwise_breakpoints(WINGBOX_DESIGN),
+        *wb.spanwise_breakpoints(design),
         L
     ]
 
-    for ax, components, title in zip(
-        axes.flat, groups, titles
-    ):
+    for components, title in zip(groups, titles):
+
+        # Create a separate figure for each graph
+
+        fig, ax = plt.subplots(figsize=(11, 6))
 
         for name in components:
 
             n_points = max(
-                len(s.get(name, [])) for s in stresses
+                len(s.get(name, []))
+                for s in stresses
             )
 
             for i in range(n_points):
@@ -321,9 +343,9 @@ def plot_stresses(result):
                     for s in stresses
                 ]) / 1e6
 
-                # Plot each structural segment separately
-
                 line = None
+
+                # Plot each structural segment separately
 
                 for j in range(len(breakpoints) - 1):
 
@@ -354,9 +376,10 @@ def plot_stresses(result):
                             color=line.get_color()
                         )
 
-        # Indicate structural changes
+        # Structural discontinuities
 
         for bp in breakpoints[1:-1]:
+
             ax.axvline(
                 bp,
                 color="grey",
@@ -366,27 +389,37 @@ def plot_stresses(result):
 
         ax.axhline(0, color="black", linewidth=0.8)
 
-        ax.set_title(title)
+        ax.set_title(
+            f"{design['name']} | {case.label}\n{title}"
+        )
+
         ax.set_xlabel("Spanwise position y [m]")
         ax.set_ylabel("Bending stress [MPa]")
+
         ax.set_xlim(0, L)
 
         ax.grid(True, alpha=0.3)
-        ax.legend(fontsize=7, ncol=3)
+        ax.legend(fontsize=8, ncol=3)
 
-    fig.suptitle(
-        f"{WINGBOX_DESIGN['name']} | {case.label}"
-    )
+        fig.tight_layout()
 
-    fig.tight_layout()
+# ANALYSE ALL THREE DESIGNS ===========================
 
+ALL_RESULTS = {}
 
-# PLOT CRITICAL LOAD CASES =============================
+for option, design in DESIGNS.items():
 
-for result in results:
+    print(f"Analysing {design['name']}")
 
-    if result["case"].case_id in ["LC-05", "LC-09"]:
+    results = calculate_results(design)
 
-        plot_stresses(result)
+    ALL_RESULTS[option] = results
+
+    for result in results:
+
+        if result["case"].case_id in ["LC-05", "LC-09"]:
+
+            plot_stresses(result)
+
 
 plt.show()
