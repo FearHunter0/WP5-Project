@@ -8,5 +8,5 @@ poisson = 0.33
 
 def skinBuckling(a, b, t):
     value = a/b
-    k_s = Curves().skinBuckling(value, curve, type)
+    k_s = Curves(value, curve, type)
     return math.pi ** 2 * k_s * E / (12 * (1 - poisson ** 2)) * (t / b) ** 2
