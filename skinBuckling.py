@@ -2,8 +2,8 @@ import math
 from Curve_k_c.curves import Curves
 
 E = 72.4 * 10 ** 9
-curve = "A"
-type = "dashed"
+curve = "C"
+type = "solid"
 poisson = 0.33
 
 def skinBuckling(a, b, t):
