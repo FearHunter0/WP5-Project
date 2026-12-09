@@ -1,5 +1,5 @@
 import math
-from curves import Curves
+from Curve_k_c.curves import Curves
 
 E = 72.4 * 10 ** 9
 curve = "A"
