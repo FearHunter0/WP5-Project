@@ -6,15 +6,18 @@ def _interpolate(samples, index, fraction):
 def Curves(aspect_ratio, curve, line="solid", nu=0.30):
     ratio = float(aspect_ratio)
     key = curve.strip().upper(), line.strip().lower()
-    if not 0 < ratio <= 5:
-        raise ValueError("Use an aspect ratio a/b greater than 0 and at most 5.")
+    if not 0 < ratio < float("inf"):
+        raise ValueError("Use a positive, finite aspect ratio a/b.")
     if not -1 < nu < 0.5:
         raise ValueError("Poisson's ratio must lie between -1 and 0.5.")
 
+    # The analytical simply supported solution also applies beyond the plot.
     if key == ("C", "solid"):
         waves = int(0.5 + (ratio**2 + 0.25)**0.5)
         return (waves / ratio + ratio / waves)**2
 
+    if ratio > 5:
+        raise ValueError("The tabulated curves require an aspect ratio a/b at most 5.")
     position = ratio * _SAMPLES_PER_UNIT
     index = min(int(position), 5 * _SAMPLES_PER_UNIT - 1)
     fraction = position - index
