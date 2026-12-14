@@ -21,7 +21,7 @@ def bending_results(cases):
 
 def main():
     results = bending_results(sf.CASES)
-
+    print(results)
     # Select the positive and negative load cases
     positive_case = next(
         r for r in results if r['case'].n_target == 2.5
