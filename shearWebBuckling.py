@@ -22,9 +22,9 @@ tau_allow = 295 * 10**6      # Pa, allowable shear stress of the web material
 #   x_middle   : position of the middle spar [x/c], 0 = no middle spar
 #   middle_end : the middle spar runs from the root to this y [m]
 designs = [
-    {'name': '5.1 Lightweight',                't_web': 0.002, 't_skin': 0.002, 'x_middle': 0,     'middle_end': 0},
-    {'name': '5.2 Manufacturing-oriented',     't_web': 0.009, 't_skin': 0.009, 'x_middle': 0,     'middle_end': 0},
-    {'name': '5.3 Load-distribution-oriented', 't_web': 0.002, 't_skin': 0.005, 'x_middle': 0.375, 'middle_end': 20.0},
+    {'name': 'Lightweight design',                't_web': 0.002, 't_skin': 0.002, 'x_middle': 0,     'middle_end': 0},
+    {'name': 'Manufacturing-oriented design',     't_web': 0.009, 't_skin': 0.009, 'x_middle': 0,     'middle_end': 0},
+    {'name': 'Load-distribution-oriented design', 't_web': 0.002, 't_skin': 0.005, 'x_middle': 0.375, 'middle_end': 20.0},
 ]
 
 
@@ -84,7 +84,7 @@ def two_cell_shear_flows(T, h_f, h_m, h_r, w1, w2, t_web, t_skin):
 # Rib spacing SMALLER than the spar height h
 # The panel is turned around: short side (b on the graph) = rib spacing s,
 # long side (a on the graph) = spar height h.
-# tau_cr grows when s gets smaller, so we search (bisection) for the
+# tau_cr grows when s gets smaller, so search (bisection) for the
 # largest s that still gives tau_cr >= tau.
 def short_spacing(tau, h):
     s_low, s_high = 0.0, h
