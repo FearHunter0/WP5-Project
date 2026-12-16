@@ -4,6 +4,7 @@ import Torque as tq
 import wingbox_section as wb
 import ks_hinged as kh
 import math
+import matplotlib.pyplot as plt
 
 k_v = 1.1
 safety_factor = 1.5
@@ -115,6 +116,17 @@ def spacing_at(i, b_front, b_rear, b_middle):
         a = min(a, allowed_spacing(total_applied_shear_middle[i], b_middle))
     return a
 
+# critical shear buckling stress [Pa] of a web panel: rib spacing a, spar height h
+# b is always the shorter side of the panel
+def critical_stress(a, h):
+    if a >= h:
+        b = h
+        ratio = a / h
+    else:
+        b = a
+        ratio = h / a
+    ratio = min(ratio, 5.0)              # graph ends at a/b = 5
+    return math.pi**2 * kh.ks_from_ab(ratio) * E / (12 * (1 - v**2)) * (t / b)**2
 
 # Run all three designs
 for design in designs:
@@ -235,3 +247,43 @@ for design in designs:
     print(f"Material shear check (allowable {tau_allow/1e6:.0f} MPa): {shear_check}")
     print(f"Number of ribs (incl. root and tip): {len(rib_locations)}")
     print("Rib locations [m]:", [round(y_rib, 3) for y_rib in rib_locations])
+
+    # V) Margin of safety for web shear buckling in every bay
+    # MoS = tau_cr / tau_applied at every station in the bay, for every web;
+    # the smallest value (most critical location) is the MoS of the bay
+    y_plot = []
+    mos_plot = []
+    for k in range(len(rib_locations) - 1):
+        y_in = rib_locations[k]                  # inboard rib of this bay [m]
+        y_out = rib_locations[k + 1]             # outboard rib of this bay [m]
+        a = y_out - y_in                         # rib spacing of this bay [m]
+        i_rib = y_list.index(y_in)               # station of the inboard rib
+
+        mos_bay = 1e9
+        for i in range(len(y_list)):
+            if y_in <= y_list[i] <= y_out:
+                webs = [(total_applied_shear_front[i], h_front[i_rib]),
+                        (total_applied_shear_rear[i], h_rear[i_rib])]
+                if has_middle[i]:
+                    webs.append((total_applied_shear_middle[i], h_middle[i_rib]))
+                for tau, h in webs:
+                    if tau > 0:
+                        mos_bay = min(mos_bay, critical_stress(a, h) / tau)
+
+        y_plot += [y_in, y_out]                  # horizontal line over the bay
+        mos_plot += [mos_bay, mos_bay]
+
+    print(f"Smallest margin of safety: {min(mos_plot):.3f}")
+        # one plot per design
+    plt.figure()
+    plt.plot(y_plot, mos_plot, label='Web shear buckling')
+    plt.axhline(1, color='black', linestyle='--', label='MoS = 1')
+    plt.yscale('log')
+    plt.xlim(0, y_list[-1])
+    plt.xlabel('Spanwise position y [m]')
+    plt.ylabel('Margin of safety [-]')
+    plt.title(design['name'])
+    plt.legend()
+    plt.grid(alpha=0.3)
+
+plt.show()
